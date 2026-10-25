@@ -1,0 +1,64 @@
+position = "top"
+anchor_to_edges = true
+height = 32
+
+[[start]]
+type = "workspaces"
+sort = "index"
+
+[[start]]
+type = "bindmode"
+
+[[start]]
+type = "focused"
+show_icon = true
+icon_size = 24
+truncate = "end"
+
+[[end]]
+type = "brightness"
+format = "{percentage}%"
+use_default_profiles = false
+
+[end.profiles.low]
+when = 49
+icon_label = "🔅"
+
+[end.profiles.high]
+when = 100
+icon_label = "🔆"
+
+[[end]]
+type = "volume"
+format = "🔉{percentage}%"
+mute_format = "🔇"
+show_sources = false
+
+[[end]]
+type = "sys_info"
+name = "cpu"
+format = [" {load_average_1:.1}"]
+
+[[end]]
+type = "sys_info"
+name = "temperature"
+format = ["{temp_c:.0}°C"]
+
+[[end]]
+type = "battery"
+icon_size = 20
+format = "{percentage}%"
+
+[end.profiles.warning]
+when = { percent = 30, charging = false }
+
+[end.profiles.critical]
+when = { percent = 15, charging = false }
+
+[[end]]
+type = "clock"
+format = "%a %d %b %R"
+
+[[end]]
+type = "tray"
+icon_size = 20
