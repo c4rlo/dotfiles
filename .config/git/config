@@ -25,6 +25,7 @@
     verbose = true
 
 [branch]
+    autoSetupMerge = simple
     sort = -committerdate
 
 [tag]
@@ -55,7 +56,6 @@
     helper = cache
 
 [sendemail]
-    confirm = auto
     smtpServer = smtp.fastmail.com
     smtpServerPort = 465
     smtpEncryption = ssl

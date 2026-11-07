@@ -3,8 +3,7 @@
     "modules-center": [],
     "modules-right": ["systemd-failed-units", "network", "backlight", "wireplumber", "cpu", "temperature", "battery", "clock", "tray"],
     "sway/workspaces": {
-        "disable-scroll": true,
-        "window-rewrite": {}  // silence warning: https://github.com/Alexays/Waybar/issues/3763
+        "disable-scroll": true
     },
     "sway/window": {
         "icon": true
