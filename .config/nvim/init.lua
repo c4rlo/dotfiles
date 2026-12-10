@@ -20,14 +20,13 @@ vim.o.expandtab = true
 vim.o.shiftwidth = 4
 vim.opt.formatoptions:append('roln')
 vim.o.cinoptions = ':0,l1,g0.5s,h0.5s,N-s,E-s,t0,+2s,(0,u0,w1,W2s,j1'
-vim.o.completeopt = 'menuone,noselect,popup,fuzzy'
+vim.o.completeopt = { 'menuone', 'noselect', 'popup', 'fuzzy' }
 vim.o.splitbelow = true
 vim.o.splitright = true
 vim.o.showmode = false
 vim.o.shortmess = 'aoOtTI'
 vim.opt.diffopt:remove('linematch:40')
-vim.opt.diffopt:append('linematch:60')
-vim.opt.diffopt:append('followwrap')
+vim.opt.diffopt:append({ 'linematch:60', 'followwrap' })
 vim.o.title = true
 
 vim.g.mapleader = ' '
@@ -57,7 +56,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
 })
 
 vim.api.nvim_create_autocmd('TextYankPost', {
-  callback = function() vim.hl.on_yank() end
+  callback = function() vim.hl.hl_op() end
 })
 
 vim.api.nvim_create_autocmd('BufWinEnter', {
@@ -65,8 +64,8 @@ vim.api.nvim_create_autocmd('BufWinEnter', {
   callback = function()
     local qf = vim.fn.getqflist({ size = 0, title = 0, winid = 0 })
     if qf.title ~= 'DiffTool' or qf.winid == 0 then return end
-    vim.api.nvim_win_set_height(qf.winid,
-        math.min(qf.size, vim.api.nvim_win_get_height(qf.winid)))
+    local height = math.min(qf.size, vim.api.nvim_win_get_height(qf.winid))
+    vim.api.nvim_win_resize(qf.winid, -1, height)
   end
 })
 
@@ -94,9 +93,12 @@ vim.diagnostic.config { signs = { text = diagnostic_signs }, virtual_lines = tru
 
 vim.keymap.set({ 'n', 'v' }, '<Space>', '<Nop>', { silent = true })
 vim.keymap.set('n', "'", '`')
-vim.keymap.set('n', 'Q', vim.cmd.qa)
 vim.keymap.set('n', '<Leader>s', [[:%s/\<<C-R><C-W>\>//cg<Left><Left><Left>]])
 vim.keymap.set('n', '<Leader>q', vim.diagnostic.setloclist)
+
+vim.api.nvim_create_user_command('Q', function(opts)
+  vim.cmd.qa { bang = opts.bang }
+end, { bang = true })
 
 -- Import utils
 
@@ -145,11 +147,11 @@ vim.keymap.set({'n', 'v'}, '<Leader>nG',
 
 vim.api.nvim_create_autocmd('FileType', {
   pattern = { 'go', 'gomod', 'gosum', 'gowork' },
-  callback = function()
+  callback = function(ev)
     vim.bo.expandtab = false
     vim.bo.tabstop = 4
     if vim.bo.filetype == 'go' then
-      vim.keymap.set('n', '<F2>', utils.switch_related_file, { buffer = true })
+      vim.keymap.set('n', '<F2>', utils.switch_related_file, { buf = ev.buf })
     end
   end
 })
@@ -158,9 +160,9 @@ vim.api.nvim_create_autocmd('FileType', {
 
 vim.api.nvim_create_autocmd('FileType', {
   pattern = { 'c', 'cpp' },
-  callback = function()
+  callback = function(ev)
     vim.bo.commentstring = '// %s' -- default is /*%s*/
-    vim.keymap.set('n', '<F2>', utils.switch_related_file, { buffer = true })
+    vim.keymap.set('n', '<F2>', utils.switch_related_file, { buf = ev.buf })
   end,
 })
 
@@ -284,7 +286,8 @@ local ts_langs_no_indent = { 'cpp', 'lua', 'python' }
 local ts_langs_no_move = { 'python' }
 local ts_langs_all = vim.list_extend(vim.list_slice(ts_langs_builtin), ts_langs_install)
 
-require('nvim-treesitter').install(ts_langs_install)
+local ts_plugin = require('nvim-treesitter')
+ts_plugin.install(ts_langs_install)
 
 local function ts_on_filetype(ev)
   -- Enable treesitter highlighting.
@@ -294,12 +297,12 @@ local function ts_on_filetype(ev)
   local lang = vim.treesitter.language.get_lang(ev.match)  -- ev.match is filetype
   local has_indent = lang ~= nil and vim.treesitter.query.get(lang, 'indents') ~= nil
   if has_indent and not vim.list_contains(ts_langs_no_indent, ev.match) then
-    vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    vim.bo.indentexpr = ts_plugin.indentexpr
   end
 
   -- Add textobject select keymaps.
   local function buf_set_keymap(mode, lhs, rhs)
-    vim.keymap.set(mode, lhs, rhs, { buffer = true })
+    vim.keymap.set(mode, lhs, rhs, { buf = ev.buf })
   end
   local select_fn = require'nvim-treesitter-textobjects.select'.select_textobject
   local select_keymaps = {
@@ -403,7 +406,7 @@ local lsp_configs = {
 
 local function on_lsp_attach(_, bufnr)
   local function nmap(keys, func)
-    vim.keymap.set('n', keys, func, { buffer = bufnr })
+    vim.keymap.set('n', keys, func, { buf = bufnr })
   end
 
   -- Delete some default keymaps that conflict with our definition of 'gr'.

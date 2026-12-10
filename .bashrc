@@ -205,7 +205,7 @@ function upd {
 }
 
 function nvupd {
-    nvim -c 'lua vim.pack.update()' -c 'tabonly'
+    nvim -c 'packupdate' -c 'tabonly'
 }
 
 function confdiff {
