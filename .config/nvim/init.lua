@@ -26,7 +26,7 @@ vim.o.splitright = true
 vim.o.showmode = false
 vim.o.shortmess = 'aoOtTI'
 vim.opt.diffopt:remove('linematch:40')
-vim.opt.diffopt:append({ 'linematch:60', 'followwrap' })
+vim.opt.diffopt:append('linematch:60,followwrap')
 vim.o.title = true
 
 vim.g.mapleader = ' '
@@ -63,9 +63,10 @@ vim.api.nvim_create_autocmd('BufWinEnter', {
   pattern = 'quickfix',
   callback = function()
     local qf = vim.fn.getqflist({ size = 0, title = 0, winid = 0 })
-    if qf.title ~= 'DiffTool' or qf.winid == 0 then return end
-    local height = math.min(qf.size, vim.api.nvim_win_get_height(qf.winid))
-    vim.api.nvim_win_resize(qf.winid, -1, height)
+    local winid, size = qf.winid, qf.size
+    if qf.title ~= 'DiffTool' or not winid or winid == 0 or not size then return end
+    local height = math.min(size, vim.api.nvim_win_get_height(winid))
+    vim.api.nvim_win_resize(winid, -1, height)
   end
 })
 
@@ -93,7 +94,10 @@ vim.diagnostic.config { signs = { text = diagnostic_signs }, virtual_lines = tru
 
 vim.keymap.set({ 'n', 'v' }, '<Space>', '<Nop>', { silent = true })
 vim.keymap.set('n', "'", '`')
-vim.keymap.set('n', '<Leader>s', [[:%s/\<<C-R><C-W>\>//cg<Left><Left><Left>]])
+vim.keymap.set('n', '<Leader>s', function()
+    local word = vim.fn.escape(vim.fn.expand('<cword>'), [[\/]])
+    return [[:%s/\V\<]] .. word .. [[\>//cg<Left><Left><Left>]]
+end, { expr = true })
 vim.keymap.set('n', '<Leader>q', vim.diagnostic.setloclist)
 
 vim.api.nvim_create_user_command('Q', function(opts)
