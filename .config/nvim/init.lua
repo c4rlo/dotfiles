@@ -92,17 +92,15 @@ vim.diagnostic.config { signs = { text = diagnostic_signs }, virtual_lines = tru
 
 -- Basic keymaps
 
-vim.keymap.set({ 'n', 'v' }, '<Space>', '<Nop>', { silent = true })
+vim.keymap.set({ 'n', 'v' }, '<Space>', '<Nop>')
 vim.keymap.set('n', "'", '`')
+vim.keymap.set({ 'n', 'i' }, '<M-q>', vim.cmd.qa)
+vim.keymap.set({ 'n', 'i' }, '<M-S-q>', '<Cmd>qa!<CR>')
 vim.keymap.set('n', '<Leader>s', function()
     local word = vim.fn.escape(vim.fn.expand('<cword>'), [[\/]])
     return [[:%s/\V\<]] .. word .. [[\>//cg<Left><Left><Left>]]
 end, { expr = true })
 vim.keymap.set('n', '<Leader>q', vim.diagnostic.setloclist)
-
-vim.api.nvim_create_user_command('Q', function(opts)
-  vim.cmd.qa { bang = opts.bang }
-end, { bang = true })
 
 -- Import utils
 
@@ -353,6 +351,7 @@ require('blink.cmp').setup {
   },
   completion = {
     list = { selection = { preselect = false } },
+    menu = { auto_show = utils.is_cursor_outside_comment },
     documentation = { auto_show = true },
   },
   cmdline = { enabled = false },
@@ -369,7 +368,6 @@ require('blink.cmp').setup {
       },
     },
   },
-  enabled = utils.is_cursor_outside_comment,
 }
 
 -- Language Server Protocol (LSP) setup (hooked up to blink.cmp)
@@ -429,9 +427,9 @@ local function on_lsp_attach(_, bufnr)
       vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled(scope), scope)
     end)
 
-  vim.api.nvim_buf_create_user_command(bufnr, 'Format', function(_)
+  vim.api.nvim_buf_create_user_command(bufnr, 'Format', function()
     vim.lsp.buf.format()
-  end, {})
+  end)
   nmap('<Leader>F', vim.lsp.buf.format)
 end
 
