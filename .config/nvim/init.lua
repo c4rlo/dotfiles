@@ -51,8 +51,8 @@ vim.api.nvim_create_autocmd('WinLeave', {
 })
 
 vim.api.nvim_create_autocmd('BufWritePre', {
-  pattern = vim.fn.expand('~/private') .. '*',
-  callback = function() vim.bo.undofile = false end
+  pattern = vim.fn.expand('~/private') .. '/*',
+  callback = function(ev) vim.bo[ev.buf].undofile = false end
 })
 
 vim.api.nvim_create_autocmd('TextYankPost', {
@@ -110,7 +110,7 @@ local utils = require('user.utils')
 
 vim.keymap.set({'n', 'v'}, '<Leader>np',
   function()
-    local path = vim.fn.expand('%') .. utils.visual_line_suffix(':')
+    local path = vim.fn.expand('%') .. utils.visual_path_suffix()
     vim.fn.setreg('+', path)
     vim.notify(('Copied "%s" to system clipboard'):format(path))
   end)
@@ -122,7 +122,7 @@ vim.keymap.set({'n', 'v'}, '<Leader>nn',
     if git_root then
       path = vim.fs.relpath(git_root, path) or path
     end
-    path = path .. utils.visual_line_suffix(':')
+    path = path .. utils.visual_path_suffix()
     vim.fn.setreg('+', path)
     vim.notify(('Copied "%s" to system clipboard'):format(path))
   end)
@@ -264,7 +264,6 @@ vim.keymap.set('n', '<Leader>g', picker_fn('git_files'))
 vim.keymap.set('n', '<Leader>/', picker_fn('grep'))
 vim.keymap.set('n', '<Leader>*', picker_fn('grep_word'))
 vim.keymap.set('n', 'gd', picker_fn('lsp_definitions'))
-vim.keymap.set('n', 'gr', picker_fn('lsp_references', { nowait = true }))
 vim.keymap.set('n', 'gI', picker_fn('lsp_implementations'))
 vim.keymap.set('n', '<Leader>D', picker_fn('lsp_type_definitions'))
 vim.keymap.set('n', '<Leader>ds', picker_fn('lsp_symbols'))
@@ -292,14 +291,16 @@ local ts_plugin = require('nvim-treesitter')
 ts_plugin.install(ts_langs_install)
 
 local function ts_on_filetype(ev)
+  local lang = vim.treesitter.language.get_lang(ev.match)
+  if not lang or not vim.list_contains(ts_langs_all, lang) then return end
+  if not vim.treesitter.get_parser(ev.buf, lang) then return end
+
   -- Enable treesitter highlighting.
-  vim.treesitter.start()
+  vim.treesitter.start(ev.buf, lang)
 
   -- Enable treesitter indentation.
-  local lang = vim.treesitter.language.get_lang(ev.match)  -- ev.match is filetype
-  local has_indent = lang ~= nil and vim.treesitter.query.get(lang, 'indents') ~= nil
-  if has_indent and not vim.list_contains(ts_langs_no_indent, ev.match) then
-    vim.bo.indentexpr = ts_plugin.indentexpr
+  if not vim.list_contains(ts_langs_no_indent, lang) and vim.treesitter.query.get(lang, 'indents') then
+    vim.bo[ev.buf].indentexpr = ts_plugin.indentexpr
   end
 
   -- Add textobject select keymaps.
@@ -317,7 +318,7 @@ local function ts_on_filetype(ev)
   end
 
   -- Add textobject motion keymaps.
-  if not vim.list_contains(ts_langs_no_move, ev.match) then
+  if not vim.list_contains(ts_langs_no_move, lang) then
     local move_fns = require'nvim-treesitter-textobjects.move'
     buf_set_keymap({'n', 'x', 'o'}, '[[',
       function() move_fns.goto_previous('@function.outer', 'textobjects') end
@@ -337,7 +338,7 @@ local function ts_on_filetype(ev)
   )
 end
 
-vim.api.nvim_create_autocmd('FileType', { pattern = ts_langs_all, callback = ts_on_filetype })
+vim.api.nvim_create_autocmd('FileType', { callback = ts_on_filetype })
 
 require('nvim-treesitter-textobjects').setup { move = { set_jumps = true } }
 
@@ -411,11 +412,7 @@ local function on_lsp_attach(_, bufnr)
     vim.keymap.set('n', keys, func, { buf = bufnr })
   end
 
-  -- Delete some default keymaps that conflict with our definition of 'gr'.
-  for _, key in ipairs({ 'grn', 'grr', 'gri', 'gra', 'grt', 'grx' }) do
-    pcall(vim.keymap.del, 'n', key)
-  end
-
+  vim.keymap.set('n', 'gr', picker_fn('lsp_references'), { buf = bufnr, nowait = true })
   nmap('<Leader>r', vim.lsp.buf.rename)
   nmap('<Leader>a', vim.lsp.buf.code_action)
   nmap('gD', vim.lsp.buf.declaration)
