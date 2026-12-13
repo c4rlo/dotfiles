@@ -1,61 +1,57 @@
 local M = {}
 
--- GitHb URL for current file / selection
-
-local function selection_type()
+-- Format the current characterwise or linewise selection as a filepath suffix or GitHub fragment.
+-- Characters on line 23: :23:5-10 or #L23C5-L23C11.
+-- Whole lines 23 through 25: :23-25 or #L23-L25.
+-- Return an empty string for other modes, including blockwise selections.
+local function selection_suffix(format)
   local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
-  if mode == 'v' or mode == 's' then return 'character' end
-  if mode == 'V' or mode == 'S' then return 'line' end
-end
+  local linewise = mode == 'V' or mode == 'S'
+  if not linewise and mode ~= 'v' and mode ~= 's' then return '' end
 
-local function visual_line_suffix(prefix, end_prefix)
-  local range = { vim.fn.line('.'), vim.fn.line('v') }
-  table.sort(range)
-
-  if range[1] == range[2] then
-    return ('%s%d'):format(prefix, range[1])
-  else
-    return ('%s%d-%s%d'):format(prefix, range[1], end_prefix, range[2])
-  end
-end
-
-local function visual_character_range(encoding)
+  -- Get the outer bounds in document order, even for a backwards selection.
   local region = vim.fn.getregionpos(vim.fn.getpos('v'), vim.fn.getpos('.'), {
+    type = linewise and 'V' or 'v',
     bounds = true,
     eol = true,
   })
-  if #region == 0 then return end
+  if #region == 0 then return '' end
   local first, last = unpack(region[1])
-  local first_line, last_line = vim.fn.getline(first[2]), vim.fn.getline(last[2])
-  return {
-    first_line = first[2],
-    first_col = vim.str_utfindex(first_line, encoding, math.min(first[3] - 1, #first_line)) + 1,
-    last_line = last[2],
-    last_col = vim.str_utfindex(last_line, encoding, math.min(last[3], #last_line)),
-  }
-end
+  local first_row, last_row = first[2], last[2]
 
-function M.visual_path_suffix()
-  local selection = selection_type()
-  if selection == 'line' then return visual_line_suffix(':', '') end
-  if selection ~= 'character' then return '' end
-
-  local range = visual_character_range('utf-32')
-  if not range then return '' end
-  local start = (':%d:%d'):format(range.first_line, range.first_col)
-  local last_col = math.max(1, range.last_col)
-  if range.first_line ~= range.last_line then
-    return ('%s-%d:%d'):format(start, range.last_line, last_col)
+  local github = format == 'github'
+  local single_line = first_row == last_row
+  if linewise then
+    local start = (github and '#L' or ':') .. first_row
+    if single_line then return start end
+    return ('%s-%s%d'):format(start, github and 'L' or '', last_row)
   end
-  if range.first_col == last_col then return start end
+
+  -- GitHub counts UTF-16 code units. Copied paths count Unicode code points.
+  local encoding = github and 'utf-16' or 'utf-32'
+  local first_line = vim.fn.getline(first_row)
+  local last_line = vim.fn.getline(last_row)
+  -- Convert one-based byte columns to offsets. The last byte is included,
+  -- so its column already gives the offset immediately after it.
+  local first_col = vim.str_utfindex(first_line, encoding, math.min(first[3] - 1, #first_line)) + 1
+  local last_col = vim.str_utfindex(last_line, encoding, math.min(last[3], #last_line))
+  if github then
+    -- Express the end offset as a one-based exclusive column.
+    return ('#L%dC%d-L%dC%d'):format(first_row, first_col, last_row, last_col + 1)
+  end
+
+  local start = (':%d:%d'):format(first_row, first_col)
+  -- Use column 1 when the selection ends on an empty line.
+  last_col = math.max(1, last_col)
+  if not single_line then
+    return ('%s-%d:%d'):format(start, last_row, last_col)
+  end
+  if first_col == last_col then return start end
   return ('%s-%d'):format(start, last_col)
 end
 
-local function github_character_suffix()
-  local range = visual_character_range('utf-16')
-  if not range then return '' end
-  -- GitHub uses one-based UTF-16 columns and an exclusive end.
-  return ('#L%dC%d-L%dC%d'):format(range.first_line, range.first_col, range.last_line, range.last_col + 1)
+function M.visual_path_suffix()
+  return selection_suffix('path')
 end
 
 local function github_url_impl()
@@ -75,17 +71,11 @@ local function github_url_impl()
     return (result.stdout:gsub('%s+$', ''))
   end
 
-  local selection = selection_type()
-  local fragment = ''
-  if selection == 'line' then
-    fragment = visual_line_suffix('#L', 'L')
-  elseif selection == 'character' then
-    fragment = github_character_suffix()
-  end
+  local fragment = selection_suffix('github')
 
   local branch = git('branch', '--show-current')
   local ref = branch
-  if branch == '' or selection then
+  if branch == '' or fragment ~= '' then
     ref = git('rev-parse', 'HEAD')
   end
 
@@ -111,6 +101,8 @@ local function github_url_impl()
 
   return ('%s/blob/%s/%s%s'):format(base_url, vim.uri.encode(ref), vim.uri.encode(path), fragment)
 end
+
+-- GitHub URL for current file / selection
 
 function M.github_url()
   local ok, result = pcall(github_url_impl)
