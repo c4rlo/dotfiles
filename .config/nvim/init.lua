@@ -94,8 +94,8 @@ vim.diagnostic.config { signs = { text = diagnostic_signs }, virtual_lines = tru
 
 vim.keymap.set({ 'n', 'v' }, '<Space>', '<Nop>')
 vim.keymap.set('n', "'", '`')
-vim.keymap.set({ 'n', 'i' }, '<M-q>', vim.cmd.qa)
-vim.keymap.set({ 'n', 'i' }, '<M-S-q>', '<Cmd>qa!<CR>')
+vim.keymap.set({ 'n', 'i' }, '<C-q>', vim.cmd.qa)
+vim.keymap.set({ 'n', 'i' }, '<C-S-q>', '<Cmd>qa!<CR>')
 vim.keymap.set('n', '<Leader>s', function()
     local word = vim.fn.escape(vim.fn.expand('<cword>'), [[\/]])
     return [[:%s/\V\<]] .. word .. [[\>//cg<Left><Left><Left>]]
@@ -349,6 +349,9 @@ require('blink.cmp').setup {
     preset = 'super-tab',
     ['<C-j>'] = { 'select_next', 'fallback' },
     ['<C-k>'] = { 'select_prev', 'fallback' },
+    ['<C-n>'] = { 'select_next', 'fallback' },
+    ['<C-p>'] = { 'select_prev', 'fallback' },
+    ['<C-y>'] = { 'select_and_accept', 'fallback' },
   },
   completion = {
     list = { selection = { preselect = false } },
