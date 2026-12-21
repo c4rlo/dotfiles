@@ -42,21 +42,23 @@ vim.loader.enable()
 
 -- Some autocmds
 
+vim.api.nvim_create_autocmd('VimEnter', {
+  callback = function()
+    if vim.o.diff then
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        vim.wo[win].relativenumber = false
+        vim.wo[win].wrap = true
+      end
+    end
+  end
+})
+
 vim.api.nvim_create_autocmd('WinEnter', {
   callback = function() vim.wo.cursorline = true end
 })
 
 vim.api.nvim_create_autocmd('WinLeave', {
   callback = function() vim.wo.cursorline = false end
-})
-
-vim.api.nvim_create_autocmd('BufWritePre', {
-  pattern = vim.fn.expand('~/private') .. '/*',
-  callback = function(ev) vim.bo[ev.buf].undofile = false end
-})
-
-vim.api.nvim_create_autocmd('TextYankPost', {
-  callback = function() vim.hl.hl_op() end
 })
 
 vim.api.nvim_create_autocmd('BufWinEnter', {
@@ -70,15 +72,13 @@ vim.api.nvim_create_autocmd('BufWinEnter', {
   end
 })
 
-vim.api.nvim_create_autocmd('VimEnter', {
-  callback = function()
-    if vim.o.diff then
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        vim.wo[win].relativenumber = false
-        vim.wo[win].wrap = true
-      end
-    end
-  end
+vim.api.nvim_create_autocmd('BufWritePre', {
+  pattern = vim.fn.expand('~/private') .. '/*',
+  callback = function(ev) vim.bo[ev.buf].undofile = false end
+})
+
+vim.api.nvim_create_autocmd('TextYankPost', {
+  callback = function() vim.hl.hl_op() end
 })
 
 -- Change diagnostic symbols in the sign column (gutter)
@@ -209,7 +209,7 @@ vim.pack.add(plugins, {
 vim.api.nvim_create_user_command('PackSync', function()
   vim.pack.update(nil, { target = 'lockfile', force = true })
   require('nvim-treesitter').update(nil, { summary = true }):wait(300000)
-end, { desc = 'Sync plugins to the lockfile and update treesitter parsers' })
+end)
 
 -- Load lazydev for .lua files only
 
@@ -252,6 +252,7 @@ require('snacks').setup {
       },
     },
   },
+  scope = {},
 }
 
 local function picker_fn(f, opts)
@@ -263,11 +264,6 @@ vim.keymap.set('n', '<C-p>', picker_fn('files', { hidden = true }))
 vim.keymap.set('n', '<Leader>g', picker_fn('git_files'))
 vim.keymap.set('n', '<Leader>/', picker_fn('grep'))
 vim.keymap.set('n', '<Leader>*', picker_fn('grep_word'))
-vim.keymap.set('n', 'gd', picker_fn('lsp_definitions'))
-vim.keymap.set('n', 'gI', picker_fn('lsp_implementations'))
-vim.keymap.set('n', '<Leader>D', picker_fn('lsp_type_definitions'))
-vim.keymap.set('n', '<Leader>ds', picker_fn('lsp_symbols'))
-vim.keymap.set('n', '<Leader>ws', picker_fn('lsp_workspace_symbols'))
 
 vim.api.nvim_create_user_command('Bdelete',
   function(opts) require'snacks.bufdelete'.delete({ force = opts.bang }) end,
@@ -280,20 +276,18 @@ vim.api.nvim_create_user_command('Bwipeout',
 
 -- Treesitter setup
 
-local ts_langs_builtin = { 'c', 'lua', 'markdown', 'query', 'vim' }
+-- Built-in langs we don't need to install include: c, lua, markdown, vim. See $VIMRUNTIME/parser/.
 local ts_langs_install = { 'bash', 'cpp', 'css', 'git_config', 'go', 'gomod', 'gosum', 'gotmpl',
   'gowork', 'hcl', 'html', 'javascript', 'jinja', 'just', 'make', 'perl', 'python', 'rust', 'sql' }
 local ts_langs_no_indent = { 'cpp', 'lua', 'python' }
 local ts_langs_no_move = { 'python' }
-local ts_langs_all = vim.list_extend(vim.list_slice(ts_langs_builtin), ts_langs_install)
 
 local ts_plugin = require('nvim-treesitter')
 ts_plugin.install(ts_langs_install)
 
 local function ts_on_filetype(ev)
   local lang = vim.treesitter.language.get_lang(ev.match)
-  if not lang or not vim.list_contains(ts_langs_all, lang) then return end
-  if not vim.treesitter.get_parser(ev.buf, lang) then return end
+  if not lang or not vim.treesitter.get_parser(ev.buf, lang) then return end
 
   -- Enable treesitter highlighting.
   vim.treesitter.start(ev.buf, lang)
@@ -304,7 +298,7 @@ local function ts_on_filetype(ev)
   end
 
   -- Add textobject select keymaps.
-  local function buf_set_keymap(mode, lhs, rhs)
+  local function buf_map(mode, lhs, rhs)
     vim.keymap.set(mode, lhs, rhs, { buf = ev.buf })
   end
   local select_fn = require'nvim-treesitter-textobjects.select'.select_textobject
@@ -314,26 +308,26 @@ local function ts_on_filetype(ev)
     ['ac'] = '@class.outer',     ['ic'] = '@class.inner',
   }
   for keys, object in pairs(select_keymaps) do
-    buf_set_keymap({'x', 'o'}, keys, function() select_fn(object) end)
+    buf_map({'x', 'o'}, keys, function() select_fn(object) end)
   end
 
   -- Add textobject motion keymaps.
   if not vim.list_contains(ts_langs_no_move, lang) then
     local move_fns = require'nvim-treesitter-textobjects.move'
-    buf_set_keymap({'n', 'x', 'o'}, '[[',
+    buf_map({'n', 'x', 'o'}, '[[',
       function() move_fns.goto_previous('@function.outer', 'textobjects') end
     )
-    buf_set_keymap({'n', 'x', 'o'}, ']]',
+    buf_map({'n', 'x', 'o'}, ']]',
       function() move_fns.goto_next('@function.outer', 'textobjects') end
     )
   end
 
   -- Add textobject swap keymaps.
   local swap_fns = require'nvim-treesitter-textobjects.swap'
-  buf_set_keymap('n', '<Leader><',
+  buf_map('n', '<Leader><',
     function() swap_fns.swap_previous('@parameter.inner') end
   )
-  buf_set_keymap('n', '<Leader>>',
+  buf_map('n', '<Leader>>',
     function() swap_fns.swap_next('@parameter.inner') end
   )
 end
@@ -411,17 +405,28 @@ local lsp_configs = {
 }
 
 local function on_lsp_attach(_, bufnr)
-  local function nmap(keys, func)
-    vim.keymap.set('n', keys, func, { buf = bufnr })
+  local function buf_nmap(keys, func, opts)
+    vim.keymap.set('n', keys, func,
+        vim.tbl_extend('keep', { buf = bufnr }, opts or {}))
   end
 
-  vim.keymap.set('n', 'gr', picker_fn('lsp_references'), { buf = bufnr, nowait = true })
-  nmap('<Leader>r', vim.lsp.buf.rename)
-  nmap('<Leader>a', vim.lsp.buf.code_action)
-  nmap('gD', vim.lsp.buf.declaration)
-  nmap('<Leader>k', vim.lsp.buf.signature_help)
+  buf_nmap('gr', picker_fn('lsp_references'), { nowait = true })
+  buf_nmap('gd', picker_fn('lsp_definitions'))
+  buf_nmap('gD', picker_fn('lsp_declarations'))
+  buf_nmap('gI', picker_fn('lsp_implementations'))
+  buf_nmap('<Leader>D', picker_fn('lsp_type_definitions'))
+  buf_nmap('<Leader>ds', picker_fn('lsp_symbols'))
+  buf_nmap('<Leader>ws', picker_fn('lsp_workspace_symbols'))
+  buf_nmap('<Leader>r', vim.lsp.buf.rename)
+  buf_nmap('<Leader>a', vim.lsp.buf.code_action)
+  buf_nmap('<C-s>', vim.lsp.buf.signature_help)
+  buf_nmap('<C-/>', vim.lsp.buf.document_highlight)
 
-  nmap('<F3>', -- Toggle inlay hints
+  vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
+    callback = function() vim.lsp.buf.clear_references() end
+  })
+
+  buf_nmap('<F3>', -- Toggle inlay hints
     function()
       local scope = { bufnr = bufnr }
       vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled(scope), scope)
@@ -430,7 +435,7 @@ local function on_lsp_attach(_, bufnr)
   vim.api.nvim_buf_create_user_command(bufnr, 'Format', function()
     vim.lsp.buf.format()
   end)
-  nmap('<Leader>F', vim.lsp.buf.format)
+  buf_nmap('<Leader>F', vim.lsp.buf.format)
 end
 
 if not (vim.o.diff or vim.env.NVIM_NO_LSP == '1') then
