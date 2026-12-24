@@ -422,7 +422,13 @@ local function on_lsp_attach(_, bufnr)
   buf_nmap('<C-s>', vim.lsp.buf.signature_help)
   buf_nmap('<C-/>', vim.lsp.buf.document_highlight)
 
+  vim.keymap.set({ 'n', 'x' }, '<Leader>F',
+    function() vim.lsp.buf.format() end,
+    { buf = bufnr }
+  )
+
   vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
+    buf = bufnr,
     callback = function() vim.lsp.buf.clear_references() end
   })
 
@@ -431,11 +437,6 @@ local function on_lsp_attach(_, bufnr)
       local scope = { bufnr = bufnr }
       vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled(scope), scope)
     end)
-
-  vim.api.nvim_buf_create_user_command(bufnr, 'Format', function()
-    vim.lsp.buf.format()
-  end)
-  buf_nmap('<Leader>F', vim.lsp.buf.format)
 end
 
 if not (vim.o.diff or vim.env.NVIM_NO_LSP == '1') then
